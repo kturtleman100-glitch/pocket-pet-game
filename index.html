@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>포켓알 - 다마고치 2D 픽셀 펫 키우기</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 상단 바: 제목, 플레이어 별명, 본체 색, 소리 -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge">PIXEL PET</span>
+        <h1>포켓알 키우기</h1>
+      </div>
+      <div class="top-controls">
+        <div class="coin-pill" title="펫을 돌보고 미니게임을 하면 코인이 모여요! (100% 무료 게임 코인)">
+          🪙 <strong id="coinCountLabel">30</strong> 코인
+        </div>
+        <button id="btnPlayerNick" class="pill-btn" title="최초 발견자로 기록될 내 별명을 바꿀 수 있어요">
+          👤 <span id="playerNickLabel">알탐험가</span>
+        </button>
+        <button id="btnShellTheme" class="pill-btn" title="게임기 본체 색깔 바꾸기">
+          🎨 본체색
+        </button>
+        <button id="btnSoundToggle" class="pill-btn" title="8비트 효과음 켜기/끄기">
+          🔊 소리 켜짐
+        </button>
+      </div>
+    </header>
+
+    <main class="main-layout">
+      <!-- 왼쪽/가운데: 다마고치 레트로 포켓 게임기 본체 -->
+      <section class="handheld-area">
+        <div id="handheldShell" class="handheld-shell theme-mint">
+          <div class="shell-top-deco">
+            <span class="shell-ring"></span>
+            <span class="shell-logo">POCKET EGG ★</span>
+            <span id="ledIndicator" class="shell-led"></span>
+          </div>
+
+          <!-- LCD 베젤 + 픽셀 캔버스 -->
+          <div class="lcd-bezel">
+            <div class="lcd-frame">
+              <canvas id="lcdCanvas" width="160" height="120" aria-label="다마고치 픽셀 화면"></canvas>
+              <div class="lcd-scanlines" aria-hidden="true"></div>
+            </div>
+            <div class="lcd-caption">
+              <span id="lcdStatusName">비밀 알을 골라 주세요!</span>
+              <span id="lcdStageBadge" class="stage-chip">시작</span>
+            </div>
+          </div>
+
+          <!-- 물리 레트로 버튼 A / B / C -->
+          <div class="physical-buttons">
+            <button id="hwBtnA" class="hw-btn" title="A 버튼 (왼쪽 이동 / 선택)">
+              <span class="hw-cap">A</span>
+              <span class="hw-sub">왼쪽/선택</span>
+            </button>
+            <button id="hwBtnB" class="hw-btn hw-btn-center" title="B 버튼 (쓰다듬기 / 확인)">
+              <span class="hw-cap">B</span>
+              <span class="hw-sub">쓰다듬기/확인</span>
+            </button>
+            <button id="hwBtnC" class="hw-btn" title="C 버튼 (오른쪽 이동 / 취소)">
+              <span class="hw-cap">C</span>
+              <span class="hw-sub">오른쪽/취소</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 현재 펫 상태 게이지 바 -->
+        <div id="statusPanel" class="status-panel hidden">
+          <div class="status-header">
+            <div>
+              <strong id="petDisplayName">이름 없는 알</strong>
+              <span id="petSpeciesTag" class="species-tag">미확인</span>
+            </div>
+            <button id="btnRenamePet" class="mini-btn hidden">✏️ 애칭 바꾸기</button>
+          </div>
+
+          <div class="meter-grid">
+            <div class="meter-item">
+              <div class="meter-label"><span>❤️ 유대감</span><span id="valBond">0%</span></div>
+              <div class="meter-track"><div id="barBond" class="meter-fill fill-bond"></div></div>
+            </div>
+            <div class="meter-item">
+              <div class="meter-label"><span id="labelGrowth">✨ 성장도</span><span id="valGrowth">0%</span></div>
+              <div class="meter-track"><div id="barGrowth" class="meter-fill fill-growth"></div></div>
+            </div>
+            <div class="meter-item pet-only-meter">
+              <div class="meter-label"><span>🍙 배부름</span><span id="valHunger">80%</span></div>
+              <div class="meter-track"><div id="barHunger" class="meter-fill fill-hunger"></div></div>
+            </div>
+            <div class="meter-item pet-only-meter">
+              <div class="meter-label"><span>😊 기분</span><span id="valHappy">80%</span></div>
+              <div class="meter-track"><div id="barHappy" class="meter-fill fill-happy"></div></div>
+            </div>
+            <div class="meter-item pet-only-meter">
+              <div class="meter-label"><span>⚡ 기운</span><span id="valEnergy">100%</span></div>
+              <div class="meter-track"><div id="barEnergy" class="meter-fill fill-energy"></div></div>
+            </div>
+            <div class="meter-item pet-only-meter">
+              <div class="meter-label"><span>✨ 청결</span><span id="valClean">100%</span></div>
+              <div class="meter-track"><div id="barClean" class="meter-fill fill-clean"></div></div>
+            </div>
+          </div>
+
+          <div id="petAlerts" class="pet-alerts"></div>
+        </div>
+      </section>
+
+      <!-- 오른쪽: 돌보기 메뉴 / 보관함 / 교배실 / 도감 -->
+      <section class="control-area">
+        <!-- 메인 내비게이션 탭 -->
+        <nav class="main-tabs" aria-label="게임 메뉴">
+          <button class="tab-btn active" data-tab="care">💝 돌보기</button>
+          <button class="tab-btn" data-tab="shop">🛒 상점</button>
+          <button class="tab-btn" data-tab="box">🧺 보관함 <span id="badgeBox" class="tab-badge">0</span></button>
+          <button class="tab-btn" data-tab="breed">🧬 교배실 <span id="badgeBreed" class="tab-badge hidden">!</span></button>
+          <button class="tab-btn" data-tab="dex">📖 도감 <span id="badgeDex" class="tab-badge">0</span></button>
+        </nav>
+
+        <!-- 탭 1: 돌보기 (시작 알 고르기 / 알 돌보기 / 펫 무엇이든 돌보기) -->
+        <div id="tab-care" class="tab-panel active">
+          <!-- 최초 시작: 무슨 알인지 모르는 비밀 알 3개 선택 -->
+          <div id="starterEggView" class="card-box">
+            <h2>🥚 비밀 알 3개 중 1개를 골라 주세요!</h2>
+            <p class="helper-text">
+              겉만 봐서는 안에 어떤 펫이 들어 있는지 아무도 몰라요!<br />
+              마음이 끌리는 알을 골라 정성껏 키워 보세요.
+            </p>
+            <div class="mystery-egg-grid">
+              <button class="mystery-egg-card" data-egg-pick="0">
+                <canvas class="egg-preview-canvas" width="48" height="48"></canvas>
+                <strong>비밀 알 #1</strong>
+                <span>???</span>
+              </button>
+              <button class="mystery-egg-card" data-egg-pick="1">
+                <canvas class="egg-preview-canvas" width="48" height="48"></canvas>
+                <strong>비밀 알 #2</strong>
+                <span>???</span>
+              </button>
+              <button class="mystery-egg-card" data-egg-pick="2">
+                <canvas class="egg-preview-canvas" width="48" height="48"></canvas>
+                <strong>비밀 알 #3</strong>
+                <span>???</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 알 돌보기 메뉴 -->
+          <div id="eggCareView" class="card-box hidden">
+            <h2>🥚 비밀 알을 돌봐 주세요!</h2>
+            <p class="helper-text">따뜻하게 돌봐 주면 금이 가면서 세상에 없던 아기 펫이 태어나요. (화면을 직접 눌러도 쓰다듬을 수 있어요!)</p>
+            <div class="action-grid">
+              <button class="action-btn" data-egg-action="pet">
+                <span class="act-icon">🤲</span>
+                <span class="act-name">쓰다듬기</span>
+                <span class="act-desc">유대감 + 부화</span>
+              </button>
+              <button class="action-btn" data-egg-action="warm">
+                <span class="act-icon">🔥</span>
+                <span class="act-name">따뜻하게 품기</span>
+                <span class="act-desc">부화 속도 UP</span>
+              </button>
+              <button class="action-btn" data-egg-action="sing">
+                <span class="act-icon">🎵</span>
+                <span class="act-name">노래 들려주기</span>
+                <span class="act-desc">행복한 부화</span>
+              </button>
+              <button class="action-btn" data-egg-action="talk">
+                <span class="act-icon">💬</span>
+                <span class="act-name">말 걸어주기</span>
+                <span class="act-desc">응원하기</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 펫 돌보기: 무엇이든 해 줄 수 있는 8가지 활동! -->
+          <div id="petCareView" class="card-box hidden">
+            <div class="care-title-row">
+              <h2>💝 무엇이든 해 줄 수 있어요!</h2>
+              <span class="tiny-hint">화면을 클릭해도 쓰다듬기!</span>
+            </div>
+
+            <div class="action-grid">
+              <button class="action-btn" data-care-menu="food">
+                <span class="act-icon">🍙</span>
+                <span class="act-name">밥·간식 주기</span>
+                <span class="act-desc">가방에서 꺼내기</span>
+              </button>
+              <button class="action-btn" data-care-direct="pet">
+                <span class="act-icon">🤚</span>
+                <span class="act-name">쓰다듬기</span>
+                <span class="act-desc">유대감 쑥쑥</span>
+              </button>
+              <button class="action-btn" data-care-menu="play">
+                <span class="act-icon">🎮</span>
+                <span class="act-name">놀아주기</span>
+                <span class="act-desc">별 받기 게임!</span>
+              </button>
+              <button class="action-btn" data-care-direct="clean">
+                <span class="act-icon">🛁</span>
+                <span class="act-name">씻기기·청소</span>
+                <span class="act-desc">응가 & 목욕</span>
+              </button>
+              <button class="action-btn" data-care-direct="sleep">
+                <span class="act-icon">🌙</span>
+                <span class="act-name" id="sleepBtnLabel">불 끄고 재우기</span>
+                <span class="act-desc">기운 회복</span>
+              </button>
+              <button class="action-btn" data-care-direct="heal">
+                <span class="act-icon">💊</span>
+                <span class="act-name">치료해 주기</span>
+                <span class="act-desc">아플 때 돌봄</span>
+              </button>
+              <button class="action-btn" data-care-menu="talk">
+                <span class="act-icon">🎵</span>
+                <span class="act-name">대화·노래·칭찬</span>
+                <span class="act-desc">마음 나누기</span>
+              </button>
+              <button class="action-btn" data-care-menu="dress">
+                <span class="act-icon">🎀</span>
+                <span class="act-name">꾸며주기</span>
+                <span class="act-desc">도트 액세서리</span>
+              </button>
+            </div>
+
+            <!-- 세부 선택 서브패널 (밥 고르기 / 놀이 고르기 / 대화 고르기 / 꾸미기 고르기) -->
+            <div id="subActionPanel" class="sub-panel hidden">
+              <div class="sub-panel-header">
+                <strong id="subPanelTitle">메뉴 선택</strong>
+                <button id="btnCloseSubPanel" class="mini-btn">닫기</button>
+              </div>
+              <div id="subPanelBody" class="sub-panel-grid"></div>
+            </div>
+
+            <!-- 미니게임 안내 바 -->
+            <div id="minigamePanel" class="sub-panel minigame-box hidden">
+              <div class="sub-panel-header">
+                <strong>⭐ 별 받기 미니게임 진행 중!</strong>
+                <button id="btnStopMinigame" class="mini-btn">그만하기</button>
+              </div>
+              <p class="helper-text">
+                키보드 <strong>← / →</strong> 또는 게임기 <strong>A / C 버튼</strong>으로 펫을 움직여 떨어지는 별을 받으세요!
+              </p>
+            </div>
+          </div>
+
+          <!-- 최근 활동 일기 -->
+          <div class="card-box log-box">
+            <h3>📝 펫 일기</h3>
+            <ul id="activityLog" class="activity-log">
+              <li>비밀 알 3개 중 마음에 드는 알을 골라 시작해 보세요!</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 탭 2: 🛒 포켓 상점 (게임 코인으로 밥·간식·액세서리·특별 아이템 구매!) -->
+        <div id="tab-shop" class="tab-panel">
+          <div class="card-box">
+            <div class="panel-header-row">
+              <h2>🛒 포켓 상점</h2>
+              <span class="coin-pill">🪙 <strong id="shopCoinLabel">30</strong> 코인</span>
+            </div>
+            <p class="helper-text">
+              펫을 쓰다듬고 놀아주고 별 받기 미니게임을 하면 <strong>무료 게임 코인</strong>이 모여요!
+              모은 코인으로 맛있는 밥·간식과 멋진 액세서리를 사서 펫에게 선물해 보세요.
+            </p>
+
+            <h3>🍙 밥 · 간식 코너</h3>
+            <div id="shopFoodList" class="shop-grid"></div>
+
+            <h3>🎀 도트 액세서리 코너 (한 번 사면 평생 착용!)</h3>
+            <div id="shopAccessoryList" class="shop-grid"></div>
+
+            <h3>✨ 특별 아이템 코너</h3>
+            <div id="shopSpecialList" class="shop-grid"></div>
+          </div>
+        </div>
+
+        <!-- 탭 3: 내 펫 & 알 보관함 -->
+        <div id="tab-box" class="tab-panel">
+          <div class="card-box">
+            <div class="panel-header-row">
+              <h2>🧺 내 펫 · 알 보관함</h2>
+              <button id="btnResetGame" class="danger-mini-btn">처음부터 다시</button>
+            </div>
+            <p class="helper-text">키우고 있는 펫이나 선물로 받은 비밀 알을 골라 지금 화면으로 불러올 수 있어요.</p>
+            <div id="petBoxList" class="pet-box-grid"></div>
+          </div>
+        </div>
+
+        <!-- 탭 3: 교배실 (어른 2마리 → 즉석 픽셀 유전자 합성 & 3단계 생성) -->
+        <div id="tab-breed" class="tab-panel">
+          <div class="card-box">
+            <h2>🧬 교배실 (즉석 새 펫 만들기)</h2>
+            <p class="helper-text">
+              다 자란 <strong>어른 펫 2마리</strong>를 고르면, 교배하는 동안 두 부모의 유전자를 합쳐
+              <strong>세상에 없던 새 펫의 아기·어린이·어른 도트 모습</strong>을 즉석에서 만들어 비밀 알로 낳아요!
+            </p>
+
+            <div class="breed-slots">
+              <div class="breed-slot" id="breedSlotA">
+                <span class="slot-label">부모 펫 1</span>
+                <div class="slot-body" id="breedSlotABody">어른 펫을 골라 주세요</div>
+              </div>
+              <div class="breed-plus">💕</div>
+              <div class="breed-slot" id="breedSlotB">
+                <span class="slot-label">부모 펫 2</span>
+                <div class="slot-body" id="breedSlotBBody">어른 펫을 골라 주세요</div>
+              </div>
+            </div>
+
+            <div class="breed-action-bar">
+              <button id="btnStartBreed" class="primary-btn" disabled>✨ 교배 시작하기 (즉석 새 알 만들기)</button>
+              <span id="breedHint" class="helper-text">어른 펫 2마리가 필요해요. 먼저 1마리를 다 키우면 랜덤 비밀 알 1개를 선물로 받아요!</span>
+            </div>
+
+            <div id="breedProgressBox" class="breed-progress hidden">
+              <div class="breed-stage-text" id="breedStageText">🧬 부모 유전자 분석 중...</div>
+              <div class="meter-track"><div id="breedProgressBar" class="meter-fill fill-growth"></div></div>
+            </div>
+
+            <h3>선택할 수 있는 어른 펫</h3>
+            <div id="adultCandidates" class="pet-box-grid"></div>
+          </div>
+        </div>
+
+        <!-- 탭 4: 펫 도감 (처음엔 완전히 비어 있음!) -->
+        <div id="tab-dex" class="tab-panel">
+          <div class="card-box">
+            <div class="panel-header-row">
+              <h2>📖 우리들의 펫 도감</h2>
+              <span id="dexCountBadge" class="stage-chip">발견 0종</span>
+            </div>
+            <p class="helper-text">
+              처음에는 완전히 비어 있어요! 누군가 새로운 펫을 <strong>최초로 발견하면 직접 이름을 지어</strong> 도감에 첫 페이지를 만들어요.
+            </p>
+            <div id="dexEmptyState" class="empty-dex">
+              <div class="empty-dex-icon">📖</div>
+              <strong>아직 도감이 텅 비어 있어요!</strong>
+              <p>비밀 알을 부화시키면 첫 번째 펫의 최초 발견자가 되어 이름을 지을 수 있어요.</p>
+            </div>
+            <div id="dexList" class="dex-grid"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 모달: 최초 발견! 종족 이름 짓기 -->
+  <div id="firstDiscoverModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-badge">✨ 세상에 없던 최초 발견!</div>
+      <h2>새로운 펫을 처음으로 만들었어요!</h2>
+      <p class="helper-text">
+        최초 발견자 <strong id="discoverFounderName">알탐험가</strong>님이 이 펫의
+        <strong>종족 이름</strong>을 직접 지어 도감에 등록해 주세요!
+      </p>
+      <div class="discover-preview">
+        <canvas id="discoverCanvas" width="96" height="96"></canvas>
+        <div id="discoverTraits" class="trait-chips"></div>
+      </div>
+      <label class="input-label">
+        새 종족 이름 (도감에 영구 등록돼요!)
+        <input id="inputSpeciesName" type="text" maxlength="14" placeholder="예: 별빛토끼, 구름용, 말랑콩" />
+      </label>
+      <label class="input-label">
+        이 아이의 애칭 (비워두면 종족 이름과 같아요)
+        <input id="inputPetNickname" type="text" maxlength="14" placeholder="예: 콩이, 별이" />
+      </label>
+      <div class="modal-actions">
+        <button id="btnConfirmDiscover" class="primary-btn">📖 이 이름으로 도감에 등록하기!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 1마리 다 키움! 랜덤 비밀 알 선물 -->
+  <div id="rewardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-badge">🎉 축하해요! 어른으로 다 자랐어요!</div>
+      <h2 id="rewardTitle">선물로 랜덤 비밀 알 1개를 받았어요!</h2>
+      <p id="rewardDesc" class="helper-text">
+        보관함에 새로운 비밀 알이 들어갔어요. 이 알도 키워서 어른이 되면,
+        <strong>교배실</strong>에서 두 펫을 교배해 완전히 새로운 펫을 만들 수 있어요!
+      </p>
+      <div class="discover-preview">
+        <canvas id="rewardCanvas" width="96" height="96"></canvas>
+      </div>
+      <div class="modal-actions">
+        <button id="btnGoNewEgg" class="primary-btn">🥚 새 비밀 알 바로 키우기</button>
+        <button id="btnStayCurrent" class="secondary-btn">지금 펫과 더 놀기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 플레이어 별명 설정 -->
+  <div id="nickModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h2>👤 발견자 별명 정하기</h2>
+      <p class="helper-text">
+        새로운 펫을 최초로 발견했을 때 도감에 남길 <strong>멋진 별명</strong>을 적어 주세요.<br />
+        (안전을 위해 진짜 이름이나 전화번호는 쓰지 않아요!)
+      </p>
+      <label class="input-label">
+        내 별명
+        <input id="inputPlayerNick" type="text" maxlength="12" placeholder="예: 별빛탐험가, 도트마스터" />
+      </label>
+      <div class="modal-actions">
+        <button id="btnSavePlayerNick" class="primary-btn">저장하기</button>
+        <button id="btnCancelPlayerNick" class="secondary-btn">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 도감 상세 보기 (아기 / 어린이 / 어른 3단계 비교) -->
+  <div id="dexDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-badge" id="dexDetailBadge">📖 도감 기록</div>
+      <h2 id="dexDetailName">종족 이름</h2>
+      <p id="dexDetailMeta" class="helper-text"></p>
+      <div class="stages-showcase">
+        <div class="stage-card">
+          <canvas id="dexStageBaby" width="80" height="80"></canvas>
+          <strong>1단계: 아기</strong>
+        </div>
+        <div class="stage-card">
+          <canvas id="dexStageChild" width="80" height="80"></canvas>
+          <strong>2단계: 어린이</strong>
+        </div>
+        <div class="stage-card">
+          <canvas id="dexStageAdult" width="80" height="80"></canvas>
+          <strong>3단계: 어른</strong>
+        </div>
+      </div>
+      <div id="dexDetailTraits" class="trait-chips"></div>
+      <div id="dexDetailParents" class="helper-text"></div>
+      <div class="modal-actions">
+        <button id="btnCloseDexDetail" class="primary-btn">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/sound.js"></script>
+  <script src="js/dna.js"></script>
+  <script src="js/pixelRenderer.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
